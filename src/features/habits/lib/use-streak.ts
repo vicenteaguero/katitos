@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { DateTime } from 'luxon';
 import { usePartner, useUserId } from '@kernel/auth';
+import { useTogether } from '@kernel/couple';
 import { useMoneyWho } from '../api/money.queries';
 import { useNow } from '@kernel/hooks';
 import { useCheatDays, useEntries, useHabits } from '../api/habits.queries';
@@ -77,22 +78,26 @@ export function useStreak(): StreakView {
   const { data: rawHabits, isLoading: loadingHabits } = useHabits();
   const { data: cheatDays } = useCheatDays();
   const granted = useMemo(() => new Set(cheatDays ?? []), [cheatDays]);
+  const { isTogether } = useTogether();
 
   // "Put away on" is a day on its owner's clock, as the money reads it. Taken
   // from the UTC timestamp, a habit archived just after her midnight also
   // vanished from the day that had just ended, which the ledger still charged.
+  // The call is not owed on a day we live in the same city.
   const habits = useMemo(
     () =>
       rawHabits?.map((h) => {
-        if (!h.archived_at) return h;
+        const call = h.kind === 'shared' ? { restsOn: isTogether } : null;
+        if (!h.archived_at) return call ? { ...h, ...call } : h;
         const zone =
           h.user_id === partner?.user_id ? partner?.timezone : self?.timezone;
         return {
           ...h,
+          ...call,
           archived_at: localDay(zone, DateTime.fromISO(h.archived_at)),
         };
       }),
-    [rawHabits, self?.timezone, partner?.timezone, partner?.user_id]
+    [rawHabits, self?.timezone, partner?.timezone, partner?.user_id, isTogether]
   );
 
   const today = localDay(self?.timezone, now);
