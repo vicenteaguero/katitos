@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { nanoid } from 'nanoid';
 import { supabase } from '@kernel/supabase';
 import { usePartner, useUserId } from '@kernel/auth';
+import { useTogether } from '@kernel/couple';
 import { notifyPartner } from '@kernel/push';
 import { BUCKETS, usePhotoUpload } from '@kernel/storage';
 import { qk } from '@kernel/query';
@@ -23,7 +24,7 @@ export function polaroidErrorMessage(err: unknown): string {
     case 'shared_locked':
       return 'That one belongs to our history 🤍';
     case 'day_shared':
-      return 'That day already has one of our old shared photos';
+      return 'That day already has our shared photo';
   }
   // Phase 1 only: the old one-per-day constraint is still in place, so the
   // second of us to shoot on a given day lands here until phase 3 ships.
@@ -49,6 +50,7 @@ export function useUpsertPolaroid() {
   const userId = useUserId();
   const { self } = usePartner();
   const selfName = self?.role === 'a' ? 'Katito' : 'Katita';
+  const { isTogether } = useTogether();
   const { uploadPhoto } = usePhotoUpload();
 
   return useMutation({
@@ -94,11 +96,16 @@ export function useUpsertPolaroid() {
       void qc.invalidateQueries({ queryKey: ['signed-urls'] });
 
       // The nudge that makes the daily habit work: your love learns their day
-      // is up, and - if theirs isn't - that it's their turn.
+      // is up, and - if theirs isn't - that it's their turn. On a together
+      // day there is no turn: the photo is already ours.
+      const ours = isTogether(vars.day);
       void notifyPartner({
         kind: 'polaroid',
-        title: `📸 ${selfName ?? 'Your love'}'s day is up`,
-        body: vars.caption?.trim() || 'Your turn 🤍',
+        title: ours
+          ? `📸 ${selfName} took our photo`
+          : `📸 ${selfName}'s day is up`,
+        body:
+          vars.caption?.trim() || (ours ? 'Today is in 🤍' : 'Your turn 🤍'),
         url: '/polaroid',
       });
     },
