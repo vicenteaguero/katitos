@@ -20,6 +20,8 @@ export interface HabitLike {
   target_per_week: number;
   effective_from: string;
   archived_at: string | null;
+  /** Days this habit is not owed at all: the call, while we share a city. */
+  restsOn?: (day: string) => boolean;
 }
 
 /** A tick, as `${habit_id}:${day}`. */
@@ -79,6 +81,7 @@ export function daysToNextSlot(
 export function activeOn(h: HabitLike, day: string): boolean {
   if (day < h.effective_from) return false;
   if (h.archived_at && day >= h.archived_at.slice(0, 10)) return false;
+  if (h.restsOn?.(day)) return false;
   return true;
 }
 
