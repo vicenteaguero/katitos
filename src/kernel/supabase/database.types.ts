@@ -512,6 +512,7 @@ export type Database = {
           currency_from: string | null
           display_name: string
           emoji: string | null
+          home_timezone: string | null
           is_admin: boolean
           last_seen_at: string | null
           lat: number | null
@@ -532,6 +533,7 @@ export type Database = {
           currency_from?: string | null
           display_name: string
           emoji?: string | null
+          home_timezone?: string | null
           is_admin?: boolean
           last_seen_at?: string | null
           lat?: number | null
@@ -552,6 +554,7 @@ export type Database = {
           currency_from?: string | null
           display_name?: string
           emoji?: string | null
+          home_timezone?: string | null
           is_admin?: boolean
           last_seen_at?: string | null
           lat?: number | null
@@ -2300,6 +2303,30 @@ export type Database = {
           },
         ]
       }
+      together_periods: {
+        Row: {
+          created_at: string
+          ends_on: string
+          id: string
+          starts_on: string
+          timezone: string
+        }
+        Insert: {
+          created_at?: string
+          ends_on: string
+          id?: string
+          starts_on: string
+          timezone: string
+        }
+        Update: {
+          created_at?: string
+          ends_on?: string
+          id?: string
+          starts_on?: string
+          timezone?: string
+        }
+        Relationships: []
+      }
       tree_milestones: {
         Row: {
           achieved_at: string
@@ -3135,8 +3162,10 @@ export type Database = {
         Returns: undefined
       }
       streak_days: { Args: never; Returns: number }
+      sync_member_zones: { Args: never; Returns: undefined }
       tick_habits: { Args: never; Returns: undefined }
       tick_polaroid_reminders: { Args: never; Returns: undefined }
+      together_on: { Args: { d: string }; Returns: boolean }
       vpn_status: {
         Args: never
         Returns: {
