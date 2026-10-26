@@ -98,6 +98,8 @@ function Greeting() {
   const { online } = usePartnerPresence();
   const { data: phrases } = useLovePhrases();
   const partnerName = petNameOf(partner?.role);
+  // The monthsversary greets whoever is reading: he is Katito, she is Katita.
+  const selfName = petNameOf(self?.role);
   const [sent, setSent] = useState(false);
 
   const sendLove = async () => {
@@ -114,10 +116,9 @@ function Greeting() {
     sendLoveBurst(note);
     // The push (for when their app is closed) now names the sender and carries
     // the sweet-nothing itself as the body - so the lock screen reads like a note.
-    const fromName = petNameOf(self?.role);
     const { ok, delivered } = await notifyPartner({
       kind: 'love',
-      title: `💌 from ${fromName}`,
+      title: `💌 from ${selfName}`,
       body: note,
       url: '/',
     });
@@ -150,8 +151,7 @@ function Greeting() {
         <span className="candle-flicker mr-1" aria-hidden="true">
           ❤️‍🩹
         </span>
-        Happy Monthversary my{' '}
-        <span className="font-semibold">{partnerName}</span>!
+        Happy Monthversary <span className="font-semibold">{selfName}</span>!
         {monthsversary.count > 0 && (
           <span className="ml-1 text-muted">
             - {monthsversary.count} months
@@ -168,7 +168,7 @@ function Greeting() {
         {compactAgo(partner.last_seen_at)}
       </span>
     ) : null,
-    [partnerName, online, partner?.last_seen_at, monthsversary?.count]
+    [partnerName, selfName, online, partner?.last_seen_at, monthsversary?.count]
   );
 
   return (
@@ -287,6 +287,10 @@ function TogetherHero() {
           { lat: partner.lat, lng: partner.lng }
         )
       : null;
+  // Where each of us lives, not where we are this week: the clocks stay on
+  // Curicó and Novosibirsk even while we share one city.
+  const selfHome = self.home_timezone ?? self.timezone;
+  const partnerHome = partner.home_timezone ?? partner.timezone;
 
   return (
     <div
@@ -345,7 +349,7 @@ function TogetherHero() {
             <Clock
               align="left"
               label={self.city ?? '-'}
-              time={self.timezone ? timeInZone(self.timezone, now) : '-'}
+              time={selfHome ? timeInZone(selfHome, now) : '-'}
             />
             <div className="text-center">
               <svg
@@ -377,7 +381,7 @@ function TogetherHero() {
               align="right"
               her
               label={partner.city ?? '-'}
-              time={partner.timezone ? timeInZone(partner.timezone, now) : '-'}
+              time={partnerHome ? timeInZone(partnerHome, now) : '-'}
             />
           </div>
         </div>
