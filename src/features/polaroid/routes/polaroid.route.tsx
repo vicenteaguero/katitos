@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import { Camera, ImagePlus } from 'lucide-react';
 import { DateTime } from 'luxon';
 import { usePartner } from '@kernel/auth';
+import { useTogether } from '@kernel/couple';
 import { useBackCloses } from '@kernel/hooks';
 import { qk } from '@kernel/query';
 import { useTableSync } from '@kernel/realtime';
@@ -49,6 +50,7 @@ export function PolaroidRoute() {
   const { self, partner } = usePartner();
   const upsert = useUpsertPolaroid();
   const setCaption = useSetPolaroidCaption();
+  const { isTogether } = useTogether();
 
   const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } =
     usePolaroidPages();
@@ -110,13 +112,16 @@ export function PolaroidRoute() {
     isLegacy: false,
   };
   const past = days.filter((d) => d.day !== myToday);
+  // A day we live in the same city is one photo, ours, whoever shoots it.
+  const ourToday = isTogether(myToday) || today.shared != null;
 
   const eligible = useMemo(
     () => openDays(self?.timezone, partner?.timezone),
     [self?.timezone, partner?.timezone]
   );
   const filled = useMemo(
-    () => new Set(days.filter((d) => d.mine != null).map((d) => d.day)),
+    () =>
+      new Set(days.filter((d) => d.mine != null || d.shared).map((d) => d.day)),
     [days]
   );
   const openSet = useMemo(() => new Set(eligible), [eligible]);
@@ -184,7 +189,11 @@ export function PolaroidRoute() {
 
   // Whichever plate is actually in front - that's the caption you can write on.
   const frontSide = frontOf(today, todayFocus);
-  const focusedPhoto = frontSide === 'mine' ? today.mine : today.theirs;
+  const focusedPhoto = ourToday
+    ? today.shared
+    : frontSide === 'mine'
+      ? today.mine
+      : today.theirs;
 
   return (
     <div className="curtain-reveal space-y-8">
@@ -198,6 +207,27 @@ export function PolaroidRoute() {
           <div className="mx-auto flex w-full max-w-[22rem] gap-2">
             <Skeleton className="aspect-[3/4] flex-1" rounded="md" />
             <Skeleton className="aspect-[3/4] flex-1" rounded="md" />
+          </div>
+        ) : ourToday ? (
+          <div className="mx-auto w-full max-w-[22rem]">
+            <PolaroidPlate
+              onClick={
+                today.shared ? () => setViewer(today.shared!) : openCamera
+              }
+              label={today.shared ? 'Open our photo' : 'Take our photo'}
+            >
+              {today.shared ? (
+                <PolaroidImage
+                  path={today.shared.image_path}
+                  src={urls?.get(today.shared.image_path)}
+                  className="h-full w-full"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center text-muted">
+                  <Camera size={28} />
+                </div>
+              )}
+            </PolaroidPlate>
           </div>
         ) : (
           <DoublePolaroid
@@ -220,9 +250,11 @@ export function PolaroidRoute() {
             key={focusedPhoto.id}
             defaultValue={focusedPhoto.caption ?? ''}
             placeholder={
-              frontSide === 'mine'
-                ? 'Say something about your day…'
-                : `Write something on ${partnerName}'s…`
+              ourToday
+                ? 'Say something about our day…'
+                : frontSide === 'mine'
+                  ? 'Say something about your day…'
+                  : `Write something on ${partnerName}'s…`
             }
             className="mx-auto max-w-[22rem] border-0 bg-transparent px-0 py-1 text-center font-display text-lg italic text-fg shadow-none placeholder:italic placeholder:text-muted focus:shadow-none"
             onBlur={(e) => {
@@ -236,10 +268,10 @@ export function PolaroidRoute() {
           />
         )}
 
-        {today.mine ? (
+        {(ourToday ? today.shared : today.mine) ? (
           <div className="flex justify-center">
             <Button variant="secondary" onClick={openCamera}>
-              <Camera size={18} /> Retake mine
+              <Camera size={18} /> {ourToday ? 'Retake ours' : 'Retake mine'}
             </Button>
           </div>
         ) : (
@@ -396,7 +428,7 @@ function Gallery({
                   {DateTime.fromISO(d.day).toFormat('ccc, LLL d')}
                 </figcaption>
                 {d.isLegacy && d.shared ? (
-                  // Days from when we lived the same day: one plate, ours.
+                  // Days we lived together, or the same day: one plate, ours.
                   <div className="mx-auto w-full max-w-[22rem]">
                     <PolaroidPlate
                       caption={d.shared.caption ?? undefined}
