@@ -214,6 +214,16 @@ async function tick(req: Request): Promise<Response> {
     (h) => h.schedule === 'daily'
   );
 
+  // The days we live in the same city: the call is not owed on them.
+  const { data: periods } = await admin
+    .from('together_periods')
+    .select('starts_on, ends_on');
+  const together = (day: string) =>
+    (periods ?? []).some(
+      (p: { starts_on: string; ends_on: string }) =>
+        day >= p.starts_on && day <= p.ends_on
+    );
+
   // Every date either of us could still be ticking: our two current dates, and
   // the day before each of them, which the grace window keeps open. The oldest
   // of those is the only one that can be about to close.
@@ -241,6 +251,7 @@ async function tick(req: Request): Promise<Response> {
   const owed = (m: Member, day: string): string[] =>
     daily
       .filter((h) => activeOn(h, day))
+      .filter((h) => !(h.kind === 'shared' && together(day)))
       .filter((h) => h.kind === 'shared' || h.user_id === m.user_id)
       .filter((h) => !ticked.has(`${h.id}:${day}`))
       .map((h) => (h.kind === 'shared' ? 'our call' : h.title));
@@ -298,6 +309,8 @@ async function tick(req: Request): Promise<Response> {
       (m) => m.user_id !== member.user_id
     );
     const theirName = petName(partner?.role ?? null);
+    // In the same city a day closes for both of us at once.
+    const sameClock = !!partner && zoneOf(partner) === zone;
     const run = runningDays > 0 ? ` Don't lose the ${runningDays} 🔥` : '';
 
     // ── three hours of your own day left ──────────────────────────────────
@@ -330,7 +343,7 @@ async function tick(req: Request): Promise<Response> {
             closing === yesterdayOf(today)
               ? `🌙 Last chance for yesterday`
               : `🌙 Last chance for ${new Date(`${closing}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })}`,
-          body: `${timeLeft(left)} to tick ${late.join(', ')} before it closes for ${theirName} too.${run}`,
+          body: `${timeLeft(left)} to tick ${late.join(', ')} before it closes${sameClock ? '' : ` for ${theirName} too`}.${run}`,
         });
       }
     }
