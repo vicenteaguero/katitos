@@ -86,6 +86,15 @@ describe('a day', () => {
     expect(st.shared).toBe(true);
   });
 
+  it('does not ask for the call on a day we share a city', () => {
+    const together = (day: string) => day >= '2026-09-05';
+    const habits = [{ ...CALL, restsOn: together }, HIS, HERS];
+    const done = ticks(['2026-09-04', '2026-09-05'], ['his', 'hers']);
+    expect(activeOn(habits[0], '2026-09-05')).toBe(false);
+    expect(dayStatus('2026-09-05', habits, done, V, A).complete).toBe(true);
+    expect(dayStatus('2026-09-04', habits, done, V, A).complete).toBe(false);
+  });
+
   it('does not ask for a habit that had not started yet', () => {
     const late = habit({
       id: 'late',
