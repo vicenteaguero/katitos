@@ -8,6 +8,8 @@ export const qk = {
   couple: {
     self: () => ['couple'] as const,
     members: () => ['couple', 'members'] as const,
+    /** The stretches we live in the same city. */
+    together: () => ['couple', 'together'] as const,
   },
   vpn: {
     all: () => ['vpn'] as const,
