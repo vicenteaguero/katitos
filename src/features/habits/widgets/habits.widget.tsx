@@ -143,24 +143,26 @@ export function HabitsWidget() {
           ))}
         </div>
 
-        <div className="mt-2">
-          <CallPill
-            habit={shared}
-            done={view.isDone(shared.id, today)}
-            interactive
-            byName={callByName}
-            today
-            onToggle={() =>
-              toggle.mutate({
-                habitId: shared.id,
-                day: today,
-                on: !view.isDone(shared.id, today),
-                shared: true,
-                selfName: self?.display_name,
-              })
-            }
-          />
-        </div>
+        {activeOn(shared, today) && (
+          <div className="mt-2">
+            <CallPill
+              habit={shared}
+              done={view.isDone(shared.id, today)}
+              interactive
+              byName={callByName}
+              today
+              onToggle={() =>
+                toggle.mutate({
+                  habitId: shared.id,
+                  day: today,
+                  on: !view.isDone(shared.id, today),
+                  shared: true,
+                  selfName: self?.display_name,
+                })
+              }
+            />
+          </div>
+        )}
 
         {/* Rare, and the whole reason the grace window exists - so when it is
             here it gets a line of its own rather than a corner of one. */}
