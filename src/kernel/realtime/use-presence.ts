@@ -24,27 +24,39 @@ export function usePresence(onPartnerJoin?: (partnerId: string) => void): {
   useEffect(() => {
     if (!userId) return;
     const channel = supabase.channel(PRESENCE_CHANNEL, {
-      config: { presence: { key: userId } },
+      config: { private: true, presence: { key: userId } },
     });
 
+    let current = true;
     channel
       .on('presence', { event: 'sync' }, () => {
+        if (!current) return;
         const state = channel.presenceState<PresenceMeta>();
         setOnlineIds(new Set(Object.keys(state)));
       })
       .on('presence', { event: 'join' }, ({ key }) => {
-        if (key !== userId) joinCb.current?.(key);
+        if (current && key !== userId) joinCb.current?.(key);
+      });
+    void supabase.realtime
+      .setAuth()
+      .then(() => {
+        if (!current) return;
+        channel.subscribe((statusStr) => {
+          if (!current) return;
+          if (statusStr === 'SUBSCRIBED') {
+            void channel.track({
+              user_id: userId,
+              online_at: new Date().toISOString(),
+            } satisfies PresenceMeta);
+          } else setOnlineIds(new Set());
+        });
       })
-      .subscribe((statusStr) => {
-        if (statusStr === 'SUBSCRIBED') {
-          void channel.track({
-            user_id: userId,
-            online_at: new Date().toISOString(),
-          } satisfies PresenceMeta);
-        }
+      .catch(() => {
+        if (current) setOnlineIds(new Set());
       });
 
     return () => {
+      current = false;
       void supabase.removeChannel(channel);
     };
   }, [userId]);
