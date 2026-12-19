@@ -43,7 +43,7 @@ export function useClassChannel(
   useEffect(() => {
     if (!lessonId) return;
     const ch = supabase.channel(`class:${lessonId}`, {
-      config: { broadcast: { self: false } },
+      config: { private: true, broadcast: { self: false } },
     });
     ch.on('broadcast', { event: 'slide' }, (msg) =>
       cb.current?.(msg.payload as SlideMessage)
