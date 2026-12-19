@@ -21,7 +21,8 @@ const OLD_TITLES = new Set(['For Katito', 'For Katita']);
  */
 export function useWishlists() {
   const { data: members } = useMembers();
-  const ready = (members?.length ?? 0) > 0;
+  const uid = useUserId();
+  const ready = !!uid && (members?.length ?? 0) > 0;
 
   return useQuery({
     queryKey: qk.wishlists.list(),
@@ -45,18 +46,21 @@ export function useWishlists() {
         (m) => !lists.some((l) => l.owner_user_id === m.user_id)
       );
       if (missing.length > 0) {
-        const { error } = await supabase.from('wishlists').insert(
-          missing.map((m, i) => ({
-            title: giftListTitle(m.role),
-            owner_user_id: m.user_id,
-            // Whatever each of us picked in Settings - one face per person
-            // everywhere in the app, rather than a second hardcoded one here.
-            emoji: m.emoji,
-            position: i,
-          }))
+        // Both clients agree on the first list's id. A partner can leave a
+        // surprise there, but only its recipient can change the list itself.
+        // Race each list independently so one existing row can't undo the other.
+        await Promise.all(
+          missing.map(async (m, i) => {
+            const { error } = await supabase.from('wishlists').insert({
+              id: m.user_id,
+              title: giftListTitle(m.role),
+              owner_user_id: m.user_id,
+              emoji: m.emoji,
+              position: i,
+            });
+            if (error && error.code !== '23505') throw error;
+          })
         );
-        // 23505 = someone else got there first; just re-read.
-        if (error && error.code !== '23505') throw error;
         lists = await read();
       }
 
@@ -65,6 +69,7 @@ export function useWishlists() {
       // carrying a title we wrote ourselves - a list either of us renamed by
       // hand is left completely alone.
       const stale = lists.filter((l) => {
+        if (l.owner_user_id !== uid) return false;
         const owner = (members ?? []).find(
           (m) => m.user_id === l.owner_user_id
         );
