@@ -38,7 +38,9 @@ export function useRealtimeSubscription<T extends Record<string, unknown>>(
   useEffect(() => {
     if (!enabled) return;
     const channel: RealtimeChannel = supabase
-      .channel(`rt:${table}:${filter ?? 'all'}:${instanceId}`)
+      .channel(`rt:${table}:${filter ?? 'all'}:${instanceId}`, {
+        config: { private: true },
+      })
       .on(
         'postgres_changes',
         { event, schema, table, filter },
