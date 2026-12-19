@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
+import { usePartner } from '@kernel/auth';
 import { createPortal } from 'react-dom';
 import { addLoveListener, type BurstKind } from './love-channel';
 import './love-burst.css';
@@ -129,11 +130,12 @@ function makeBurst(note: string, kind: BurstKind): Burst {
 }
 
 export function LoveBurst() {
+  const { self, partner } = usePartner();
   const [bursts, setBursts] = useState<Burst[]>([]);
 
   useEffect(
     () =>
-      addLoveListener((note, kind) => {
+      addLoveListener(self?.user_id, partner?.user_id, (note, kind) => {
         const burst = makeBurst(note, kind);
         setBursts((b) => [...b, burst]);
         window.setTimeout(
@@ -141,7 +143,7 @@ export function LoveBurst() {
           SHOW[kind].ms
         );
       }),
-    []
+    [self?.user_id, partner?.user_id]
   );
 
   if (bursts.length === 0) return null;
