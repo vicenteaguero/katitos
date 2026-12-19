@@ -9,32 +9,17 @@ import { supabase } from '@kernel/supabase';
 export type BurstKind = 'love' | 'cheer' | 'cheerHim';
 type Listener = (note: string, kind: BurstKind) => void;
 const listeners = new Set<Listener>();
-let channel: RealtimeChannel | null = null;
-
-function ensureChannel(): RealtimeChannel {
-  if (channel) return channel;
-  channel = supabase.channel('love-burst', {
-    config: { broadcast: { self: false } },
-  });
-  for (const kind of ['love', 'cheer', 'cheerHim'] as const) {
-    channel.on('broadcast', { event: kind }, (msg) => {
-      const note = (msg.payload as { note?: string } | undefined)?.note ?? '';
-      listeners.forEach((l) => l(note, kind));
-    });
-  }
-  channel.subscribe();
-  return channel;
-}
+let live: { channel: RealtimeChannel; sender: string } | undefined;
 
 function send(note: string, kind: BurstKind): void {
-  try {
-    void ensureChannel().send({
-      type: 'broadcast',
-      event: kind,
-      payload: { note },
-    });
-  } catch {
-    /* best-effort - the local burst below still plays */
+  if (live) {
+    void live.channel
+      .send({
+        type: 'broadcast',
+        event: kind,
+        payload: { note, from: live.sender },
+      })
+      .catch(() => {});
   }
   listeners.forEach((l) => l(note, kind));
 }
@@ -49,11 +34,53 @@ export function sendCheerBurst(note: string, forHim = false): void {
   send(note, forHim ? 'cheerHim' : 'cheer');
 }
 
-/** Subscribe to incoming love bursts. Returns an unsubscribe fn. */
-export function addLoveListener(l: Listener): () => void {
-  ensureChannel();
-  listeners.add(l);
+/** The subscription belongs to the active account, including after sign-out. */
+export function addLoveListener(
+  self: string | undefined,
+  partner: string | undefined,
+  listener: Listener
+): () => void {
+  listeners.add(listener);
+  if (!self || !partner)
+    return () => {
+      listeners.delete(listener);
+    };
+  const channel = supabase.channel('love-burst', {
+    config: { private: true, broadcast: { self: false } },
+  });
+  let current = true;
+  for (const kind of ['love', 'cheer', 'cheerHim'] as const) {
+    channel.on('broadcast', { event: kind }, ({ payload }) => {
+      if (
+        !current ||
+        payload?.from !== partner ||
+        typeof payload.note !== 'string'
+      )
+        return;
+      listener(payload.note.slice(0, 300), kind);
+      if (kind === 'love' && typeof payload.id === 'string') {
+        void channel
+          .send({
+            type: 'broadcast',
+            event: 'received',
+            payload: { id: payload.id, from: self },
+          })
+          .catch(() => {});
+      }
+    });
+  }
+  void supabase.realtime
+    .setAuth()
+    .then(() => {
+      if (!current) return;
+      channel.subscribe();
+      live = { channel, sender: self };
+    })
+    .catch(() => {});
   return () => {
-    listeners.delete(l);
+    current = false;
+    if (live?.channel === channel) live = undefined;
+    listeners.delete(listener);
+    void supabase.removeChannel(channel);
   };
 }
