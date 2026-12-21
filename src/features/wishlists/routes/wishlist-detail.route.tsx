@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
+import { validLink } from '@kernel/lib/wish-link';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { Check, ExternalLink, EyeOff, Plus } from 'lucide-react';
 import { useUserId } from '@kernel/auth';
@@ -40,10 +41,15 @@ export function WishlistDetailRoute() {
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<WishlistItem | null>(null);
-  const [detail, setDetail] = useState<WishlistItem | null>(null);
+  const [opened, setDetail] = useState<WishlistItem | null>(null);
 
   const list = lists?.find((l) => l.id === listId);
   const rows = useMemo(() => items ?? [], [items]);
+  const detail = opened ? rows.find((row) => row.id === opened.id) : undefined;
+  const link = validLink(detail?.link ?? '');
+  useEffect(() => {
+    if (opened && !detail) setDetail(null);
+  }, [opened, detail]);
 
   const { data: urls } = useSignedUrls(
     BUCKETS.wishlist,
@@ -208,9 +214,9 @@ export function WishlistDetailRoute() {
                 {detail.description}
               </p>
             )}
-            {detail.link && (
+            {link && (
               <a
-                href={detail.link}
+                href={link}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 font-sans text-sm font-semibold text-copper"
