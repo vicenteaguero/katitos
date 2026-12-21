@@ -42,6 +42,10 @@ export function hydrateFromStorage(qc: QueryClient): void {
       localStorage.removeItem(KEY);
       return;
     }
+    // A previously shared present can become private between launches.
+    snap.state.queries = snap.state.queries.filter(
+      (q) => q.queryKey[0] !== 'wishlists'
+    );
     hydrate(qc, snap.state);
   } catch {
     // Corrupt/oversized snapshot - start cold rather than crash the boot.
@@ -87,7 +91,11 @@ export function startPersisting(qc: QueryClient): () => void {
             return false;
           }
           const root = q.queryKey[0];
-          return root !== 'signed-url' && root !== 'signed-urls';
+          return (
+            root !== 'signed-url' &&
+            root !== 'signed-urls' &&
+            root !== 'wishlists'
+          );
         },
         // Never a mutation. The default keeps PAUSED ones - an answer given
         // offline - and on the next open rebuilds them with no function to
