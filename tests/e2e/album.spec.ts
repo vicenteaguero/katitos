@@ -19,32 +19,44 @@ async function openBook(page: Page) {
   await expect(page.getByText('Cover')).toBeVisible({ timeout: 20_000 });
 }
 
+async function expectCentredCover(page: Page) {
+  // The book measures its controls after mounting and can start a new
+  // slide even after the first frame. Check both dimensions at rest.
+  await expect(async () => {
+    const closed = await page.locator('.pb-stage').evaluate((stage) => {
+      const track = stage.querySelector('.pb-track');
+      const cover = stage.querySelector('.pb-cover');
+      if (!track || !cover || track.getAnimations().length) return null;
+      const c = cover.getBoundingClientRect();
+      const s = stage.getBoundingClientRect();
+      return {
+        left: c.left - s.left,
+        right: s.right - c.right,
+        width: c.width,
+        spread: track.getBoundingClientRect().width,
+      };
+    });
+    expect(closed).not.toBeNull();
+    expect(closed!.width).toBeGreaterThan(0);
+    expect(Math.abs(closed!.left - closed!.right)).toBeLessThan(2);
+    expect(closed!.width).toBeLessThan(closed!.spread);
+  }).toPass({ timeout: 5000 });
+}
+
 test('a book opens on its cover, and the cover turns', async ({ page }) => {
   await openBook(page);
   // A board stands alone: there is no facing page to slide to, so the whole
   // leaf turns.
   await expect(page.locator('.pb-slide-zone')).toHaveCount(0);
 
-  // And a SHUT book is one board, centred — not a two-page binding with a
-  // cover lying on half of it and the rest running off the screen.
   // No binding is drawn behind a shut book at all — the cover IS the book.
   await expect(page.locator('.pb-board')).toHaveCount(0);
+  await expectCentredCover(page);
 
-  const closed = await page.evaluate(() => {
-    const cover = document.querySelector('.pb-cover') as HTMLElement | null;
-    const stage = document.querySelector('.pb-stage') as HTMLElement | null;
-    if (!cover || !stage) return null;
-    const c = cover.getBoundingClientRect();
-    const s = stage.getBoundingClientRect();
-    return { left: c.left - s.left, right: s.right - c.right, width: c.width };
-  });
-  expect(closed).not.toBeNull();
-  // Centred: the same amount of nothing either side of it.
-  expect(Math.abs(closed!.left - closed!.right)).toBeLessThan(2);
-  // And narrower than the spread it opens into.
-  expect(closed!.width).toBeLessThan(
-    (await page.locator('.pb-track').boundingBox())!.width
-  );
+  // The library holds its initial page dimensions until remounted. Exercise
+  // the same book at a different size, then turn the resized cover.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expectCentredCover(page);
 
   await page.getByRole('button', { name: 'Next page' }).click();
   await expect(page.getByText('1 / 6')).toBeVisible({ timeout: 20_000 });
@@ -165,12 +177,25 @@ test('you can turn the page while arranging', async ({ page }) => {
 test('a new sheet is two pages, and the book stays even', async ({ page }) => {
   await openBook(page);
   const next = page.getByRole('button', { name: 'Next page' });
-  await next.waitFor({ state: 'visible', timeout: 20_000 });
-  for (let i = 0; i < 6; i++) {
-    await next.click();
-    await page.waitForTimeout(900);
+  await expectCentredCover(page);
+  // Opening the cover reveals page two first and slides back to one.
+  // Wait for each destination instead of guessing the animation speed.
+  for (let i = 1; i <= 6; i++) {
+    await next.tap();
+    if (i === 1) {
+      // Safari may resize while the cover is already turning. The next
+      // spread still starts at three, even if the case is remeasured.
+      await page.setViewportSize({ width: 360, height: 740 });
+    }
+    await expect(page.getByText(i + ' / 6', { exact: true })).toBeVisible();
+    await expect
+      .poll(() =>
+        page
+          .locator('.pb-track')
+          .evaluate((track) => track.getAnimations().length)
+      )
+      .toBe(0);
   }
-  await expect(page.getByText('6 / 6')).toBeVisible({ timeout: 20_000 });
 
   await page.getByRole('button', { name: 'Add a page' }).click();
   await expect(page.getByText('7 / 8')).toBeVisible({ timeout: 20_000 });
