@@ -34,6 +34,17 @@ export interface ChangelogEntry {
 /** Every release ever written, newest first - held ones included. */
 export const ALL_ENTRIES: ChangelogEntry[] = [
   {
+    held: true,
+    title: 'A little surprise',
+    date: '2026-12-21',
+    lines: [
+      'Tuck a wish back into “Only me”. It disappears from my screen, too.',
+      'Open a shop link even if you pasted just the address.',
+      'Turn your phone while our album opens and keep your place.',
+      'Check when your VPN last sent a signal, even after a week away.',
+    ],
+  },
+  {
     // Shipped 26 September 2026, and announced the same morning - she asked him
     // for help with five things and this is the help.
     //
