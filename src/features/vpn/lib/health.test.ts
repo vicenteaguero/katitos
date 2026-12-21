@@ -12,6 +12,21 @@ describe('lastSeen', () => {
     expect(lastSeen('2026-09-05T11:59:10Z', now)).toBe('just now');
   });
 
+  it('keeps the minutes on the same side of the awake threshold as the server', () => {
+    for (const [seconds, label] of [
+      [160, '2 min ago'],
+      [179, '2 min ago'],
+      [180, '3 min ago'],
+      [190, '3 min ago'],
+      [36 * 3600, '1 d ago'],
+    ] as const) {
+      expect(lastSeen(new Date(now - seconds * 1000).toISOString(), now)).toBe(
+        label
+      );
+    }
+    expect(lastSeen('unreadable', now)).toBe('unknown');
+  });
+
   it('counts up through minutes, hours and days', () => {
     expect(lastSeen('2026-09-05T11:41:00Z', now)).toBe('19 min ago');
     expect(lastSeen('2026-09-05T07:00:00Z', now)).toBe('5 h ago');
