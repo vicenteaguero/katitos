@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { uploadMedia } from '@kernel/storage/upload-media';
 import { supabase } from '@kernel/supabase';
 import { usePartner, useUserId } from '@kernel/auth';
 import { notifyPartner } from '@kernel/push';
@@ -123,9 +124,10 @@ export function useAuthorQuestion() {
           const blob = images[opt.id];
           if (blob) {
             const path = storagePaths.knowMeOption(inserted.id, opt.id);
-            await supabase.storage
-              .from(BUCKETS.quizMedia)
-              .upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
+            await uploadMedia(supabase, BUCKETS.quizMedia, path, blob, {
+              upsert: true,
+              contentType: 'image/jpeg',
+            });
             finalOptions.push({ ...opt, imagePath: path });
           } else {
             finalOptions.push(opt);
