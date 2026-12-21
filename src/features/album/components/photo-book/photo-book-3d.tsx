@@ -243,6 +243,7 @@ export function PhotoBook3D(props: PhotoBook3DProps) {
   /** A board - a cover - is mid-turn, so the paper holds its photos back. */
   const [boarding, setBoarding] = useState(false);
   const flippingRef = useRef(false);
+  const resizeAfterTurn = useRef(false);
   const bookRef = useRef<FlipBookRef | null>(null);
   const vpRef = useRef<HTMLDivElement | null>(null);
   const controlsRef = useRef<HTMLDivElement | null>(null);
@@ -282,6 +283,14 @@ export function PhotoBook3D(props: PhotoBook3DProps) {
     const main = el?.closest('main');
     if (!el || !main) return;
     const compute = () => {
+      // Changing the width remounts StPageFlip. If the curtain settles
+      // while the cover is turning, a new instance would start at page
+      // zero even though the old one can still report its landing.
+      if (flippingRef.current) {
+        resizeAfterTurn.current = true;
+        return;
+      }
+      resizeAfterTurn.current = false;
       const cs = getComputedStyle(main);
       const padB = parseFloat(cs.paddingBottom) || 0;
       const top = el.getBoundingClientRect().top;
@@ -481,8 +490,8 @@ export function PhotoBook3D(props: PhotoBook3DProps) {
   usePdfBridge(pages, book?.title ?? 'album');
 
   /**
-   * Changes ONLY when the run of leaves itself changes - a page added, a page
-   * torn out, the endpaper appearing or going.
+   * The run of leaves changes when a page is added, a page is torn out,
+   * or the endpaper appears or goes.
    *
    * StPageFlip takes each leaf element OUT of React's tree and re-parents it
    * into its own `.stf__item` wrappers. React does not know that, so when a new
@@ -491,9 +500,9 @@ export function PhotoBook3D(props: PhotoBook3DProps) {
    * can not be found here` - which took the whole route down with it. That is
    * the crash behind "adding a page from the back cover adds another cover".
    *
-   * Used as a `key`, so the book is rebuilt from scratch on those rare
-   * occasions instead of being spliced into. Sticker edits do NOT change it,
-   * so the expensive case stays as cheap as it was.
+   * StPageFlip also reads fixed dimensions only when constructed. Include
+   * the measured page width in the key so a resize or the final measurement
+   * after the curtain opens can recenter the book. Sticker edits keep it.
    */
   const flipKey = useMemo(
     () => `${(pages ?? []).map((p) => p.id).join('|')}|${padLeaves(pageCount)}`,
@@ -573,6 +582,7 @@ export function PhotoBook3D(props: PhotoBook3DProps) {
         flippingRef.current = false;
         setSlideAhead(null);
         setBoarding(false);
+        if (resizeAfterTurn.current) computeRef.current?.();
       }
       return;
     }
@@ -1012,7 +1022,7 @@ export function PhotoBook3D(props: PhotoBook3DProps) {
               <div className="pb-case">
                 {!shut && <span className="pb-board" aria-hidden />}
                 <HTMLFlipBook
-                  key={flipKey}
+                  key={`${flipKey}:${pageW}`}
                   ref={bookRef}
                   className={cn('pb-book', boarding && 'pb-book--boarding')}
                   style={NO_STYLE}
