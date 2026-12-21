@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { supabase } from '@kernel/supabase';
 import type { BucketName } from './buckets';
+import { uploadMedia } from './upload-media';
 import { proxyPath } from './image';
 import { forgetSignedUrl } from './use-signed-urls';
 
@@ -88,16 +89,12 @@ export function useUpload() {
       setUploading(true);
       setError(null);
       try {
-        const { error: upErr } = await supabase.storage
-          .from(bucket)
-          .upload(path, file, {
-            upsert: opts.upsert ?? true,
-            cacheControl: opts.cacheControl ?? '3600',
-            contentType:
-              opts.contentType ||
-              (file instanceof File ? file.type : undefined),
-          });
-        if (upErr) throw upErr;
+        await uploadMedia(supabase, bucket, path, file, {
+          upsert: opts.upsert ?? true,
+          cacheControl: opts.cacheControl ?? '3600',
+          contentType:
+            opts.contentType || (file instanceof File ? file.type : undefined),
+        });
         await evictStoredObject(qc, bucket, path);
         return path;
       } catch (e) {
