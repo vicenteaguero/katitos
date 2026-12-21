@@ -24,11 +24,13 @@ function useOptimisticItems(listId: string) {
     apply: async (fn: (prev: WishlistItem[]) => WishlistItem[]) => {
       await qc.cancelQueries({ queryKey: key });
       const prev = qc.getQueryData<WishlistItem[]>(key) ?? [];
-      qc.setQueryData<WishlistItem[]>(key, fn(prev));
-      return { prev };
+      const applied = qc.setQueryData<WishlistItem[]>(key, fn(prev));
+      return { prev, applied };
     },
-    rollback: (ctx?: { prev: WishlistItem[] }) => {
-      if (ctx) qc.setQueryData(key, ctx.prev);
+    rollback: (ctx?: { prev: WishlistItem[]; applied?: WishlistItem[] }) => {
+      // A private notice may have removed a row since this tap.
+      if (ctx && qc.getQueryData(key) === ctx.applied)
+        qc.setQueryData(key, ctx.prev);
     },
     settle: () => {
       void qc.invalidateQueries({ queryKey: key });
@@ -120,7 +122,9 @@ export function useUpdateItem(listId: string) {
       const { error } = await supabase
         .from('wishlist_items')
         .update(patch)
-        .eq('id', id);
+        .eq('id', id)
+        .select('id')
+        .single();
       if (error) throw error;
     },
     onMutate: async (v) =>
