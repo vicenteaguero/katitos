@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { supabase } from '@kernel/supabase';
 import type { BucketName } from './buckets';
+import { uploadMedia } from './upload-media';
 import { useUpload } from './use-upload';
 import { downscaleImage, proxyPath } from './image';
 
@@ -25,7 +26,7 @@ export function usePhotoUpload() {
         // better of the two - this is how ~300 KB PNG "thumbnails" used to get
         // stored and then dutifully downloaded on every scroll.
         if (proxy.size < blob.size) {
-          await supabase.storage.from(bucket).upload(proxyPath(path), proxy, {
+          await uploadMedia(supabase, bucket, proxyPath(path), proxy, {
             upsert: true,
             // The REAL type. Storing WebP bytes labelled image/jpeg happened to
             // work through content sniffing, but it is a lie to every cache.
