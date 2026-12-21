@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@kernel/supabase';
 import { useMembers, useUserId } from '@kernel/auth';
 import { qk } from '@kernel/query';
@@ -23,6 +24,42 @@ export function useWishlists() {
   const { data: members } = useMembers();
   const uid = useUserId();
   const ready = !!uid && (members?.length ?? 0) > 0;
+  const cache = useQueryClient();
+  useEffect(() => {
+    if (!ready) return;
+    let current = true;
+    const refresh = () => {
+      if (current)
+        void cache.invalidateQueries({
+          queryKey: qk.wishlists.all(),
+          predicate: (q) => q.queryKey[1] !== 'list',
+        });
+    };
+    const channel = supabase
+      .channel('katitos-wishes', { config: { private: true } })
+      .on('broadcast', { event: 'changed' }, ({ payload }) => {
+        if (!current || typeof payload?.id !== 'string') return;
+        if (payload.shared === false) {
+          const items = {
+            queryKey: qk.wishlists.all(),
+            predicate: (q: { queryKey: readonly unknown[] }) =>
+              q.queryKey[2] === 'items',
+          };
+          void cache.cancelQueries(items);
+          cache.setQueriesData<WishlistItem[]>(items, (old) =>
+            old?.filter((row) => row.id !== payload.id || row.added_by === uid)
+          );
+        }
+        refresh();
+      })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') refresh();
+      });
+    return () => {
+      current = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [ready, uid, cache]);
 
   return useQuery({
     queryKey: qk.wishlists.list(),
@@ -111,6 +148,10 @@ export function useWishlistItems(listId: string | undefined) {
   return useQuery({
     queryKey: qk.wishlists.items(listId ?? 'none'),
     enabled: !!listId,
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnWindowFocus: 'always',
+    refetchInterval: 30000,
     queryFn: async (): Promise<WishlistItem[]> => {
       const { data, error } = await supabase
         .from('wishlist_items')
